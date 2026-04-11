@@ -63,7 +63,7 @@ export const prepareMainWindow = (opts: CreateWindowOpts = {}): void => {
   });
 
   mainWindow.webContents.on('context-menu', (event, params: ContextMenuParams) => {
-    
+
     // init
     const menu = new Menu();
     menu.addListener('menu-will-close', () => {
@@ -77,71 +77,115 @@ export const prepareMainWindow = (opts: CreateWindowOpts = {}): void => {
     const hasSelection = params.selectionText && params.selectionText.length > 0;
     const hasPasteableContent = clipboard.availableFormats().length > 0;
 
-    // if we have a selection add options
-    if (canDoText && hasSelection && params.editFlags.canCopy) {
-      menu.append(new MenuItem({ role: 'copy' }))
-    }
-    if (canDoText && hasSelection && params.editFlags.canCut) {
-      menu.append(new MenuItem({ role: 'cut' }))
-    }
+    if (process.platform === 'darwin' && canDoText) {
 
-    // paste for clipboard content
-    if (canDoText && hasPasteableContent && params.editFlags.canPaste) {
-      menu.append(new MenuItem({ role: 'paste' }))
-    }
+      // macOS: build a native-style context menu matching macOS conventions
 
-    // select all always as we don't really know
-    if (canDoText && params.editFlags.canSelectAll) {
-      menu.append(new MenuItem({ role: 'selectAll' }))
-    }
-
-    if (params.selectionText.length > 0 && contextMenuContext) {
-
-      menu.append(new MenuItem({
-        type: 'separator',
-      }));
-
-      // Add a paste option
-      menu.append(new MenuItem({
-        label: useI18n(app)('tray.menu.readAloud'),
-        click: () => emitIpcEvent(mainWindow, 'read-aloud-selection', { context: contextMenuContext, selection: params.selectionText }),
-      }));
-
-    }
-
-    // spellchecker context menu
-    // not reliable in macOS so disabled there (https://github.com/electron/electron/issues/24455)
-    if (process.platform !== 'darwin') {
-
-      menu.append(new MenuItem({
-        type: 'separator',
-      }));
-
-      // Add each spelling suggestion
+      // spelling suggestions (top of menu, like native macOS)
       for (const suggestion of params.dictionarySuggestions) {
         menu.append(new MenuItem({
           label: suggestion,
           click: () => mainWindow.webContents.replaceMisspelling(suggestion)
         }))
       }
-
-      // Allow users to add the misspelled word to the dictionary
       if (params.misspelledWord) {
-        menu.append(
-          new MenuItem({
-            label: useI18n(app)('common.spellcheck.add'),
-            click: () => mainWindow.webContents.session.addWordToSpellCheckerDictionary(params.misspelledWord)
-          })
-        )
+        menu.append(new MenuItem({ type: 'separator' }))
+        menu.append(new MenuItem({
+          label: useI18n(app)('common.spellcheck.add'),
+          click: () => mainWindow.webContents.session.addWordToSpellCheckerDictionary(params.misspelledWord)
+        }))
+      }
+      if (params.dictionarySuggestions.length > 0 || params.misspelledWord) {
+        menu.append(new MenuItem({ type: 'separator' }))
+      }
+
+      // undo / redo
+      if (params.editFlags.canUndo) {
+        menu.append(new MenuItem({ role: 'undo' }))
+      }
+      menu.append(new MenuItem({ role: 'redo' }))
+      menu.append(new MenuItem({ type: 'separator' }))
+
+      // cut / copy / paste / select all
+      if (hasSelection && params.editFlags.canCut) {
+        menu.append(new MenuItem({ role: 'cut' }))
+      }
+      if (hasSelection && params.editFlags.canCopy) {
+        menu.append(new MenuItem({ role: 'copy' }))
+      }
+      if (hasPasteableContent && params.editFlags.canPaste) {
+        menu.append(new MenuItem({ role: 'paste' }))
+        menu.append(new MenuItem({ role: 'pasteAndMatchStyle' }))
+      }
+      if (params.editFlags.canSelectAll) {
+        menu.append(new MenuItem({ role: 'selectAll' }))
+      }
+
+      // read aloud for message bodies
+      if (hasSelection && contextMenuContext) {
+        menu.append(new MenuItem({ type: 'separator' }))
+        menu.append(new MenuItem({
+          label: useI18n(app)('tray.menu.readAloud'),
+          click: () => emitIpcEvent(mainWindow, 'read-aloud-selection', { context: contextMenuContext, selection: params.selectionText }),
+        }))
+      }
+
+      // substitutions and spell checker
+      menu.append(new MenuItem({ type: 'separator' }))
+      menu.append(new MenuItem({ role: 'showSubstitutions' }))
+      menu.append(new MenuItem({ role: 'toggleSpellChecker' }))
+
+      // macOS services submenu
+      menu.append(new MenuItem({ type: 'separator' }))
+      menu.append(new MenuItem({ role: 'services' }))
+
+    } else {
+
+      // non-macOS: original context menu behavior
+      if (canDoText && hasSelection && params.editFlags.canCopy) {
+        menu.append(new MenuItem({ role: 'copy' }))
+      }
+      if (canDoText && hasSelection && params.editFlags.canCut) {
+        menu.append(new MenuItem({ role: 'cut' }))
+      }
+      if (canDoText && hasPasteableContent && params.editFlags.canPaste) {
+        menu.append(new MenuItem({ role: 'paste' }))
+      }
+      if (canDoText && params.editFlags.canSelectAll) {
+        menu.append(new MenuItem({ role: 'selectAll' }))
+      }
+
+      // read aloud for message bodies
+      if (params.selectionText.length > 0 && contextMenuContext) {
+        menu.append(new MenuItem({ type: 'separator' }))
+        menu.append(new MenuItem({
+          label: useI18n(app)('tray.menu.readAloud'),
+          click: () => emitIpcEvent(mainWindow, 'read-aloud-selection', { context: contextMenuContext, selection: params.selectionText }),
+        }))
+      }
+
+      // spellchecker (not reliable on macOS: https://github.com/electron/electron/issues/24455)
+      menu.append(new MenuItem({ type: 'separator' }))
+      for (const suggestion of params.dictionarySuggestions) {
+        menu.append(new MenuItem({
+          label: suggestion,
+          click: () => mainWindow.webContents.replaceMisspelling(suggestion)
+        }))
+      }
+      if (params.misspelledWord) {
+        menu.append(new MenuItem({
+          label: useI18n(app)('common.spellcheck.add'),
+          click: () => mainWindow.webContents.session.addWordToSpellCheckerDictionary(params.misspelledWord)
+        }))
       }
 
     }
-    
+
     // only if populated
     if (menu.items.length > 0) {
       menu.popup();
     }
-    
+
   })
 
   // // Update cache when window is moved by user or system
