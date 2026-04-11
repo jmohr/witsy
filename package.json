@@ -11,6 +11,7 @@
   "scripts": {
     "postinstall": "node ./build/postinstall.mjs",
     "start": "cross-env DEBUG=1 electron-forge start",
+    "start:quiet": "cross-env DEBUG=1 NO_DEVTOOLS=1 electron-forge start",
     "package": "electron-forge package",
     "make": "electron-forge make",
     "publish": "electron-forge publish",

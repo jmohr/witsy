@@ -258,7 +258,7 @@ export const openMainWindow = (opts: CreateWindowOpts = {}): void => {
   app.focus({ steal: true });
 
   // open the DevTools
-  if (process.env.DEBUG && firstOpen) {
+  if (process.env.DEBUG && !process.env.NO_DEVTOOLS && firstOpen) {
     mainWindow.webContents.openDevTools({ mode: 'right' });
   }
 
